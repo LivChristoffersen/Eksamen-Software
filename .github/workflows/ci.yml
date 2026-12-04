@@ -24,3 +24,27 @@ jobs:
         run: dotnet build --no-restore --configuration Release
       - name: Test
         run: dotnet test --no-build --configuration Release
+      - name: Tjek sårbare pakker (SCA)
+        run: dotnet list package --vulnerable --include-transitive
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write   # kun CodeQL må skrive fund
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v3
+        with:
+          languages: csharp
+          build-mode: manual
+      - name: Build
+        run: dotnet build --configuration Release
+      - name: CodeQL Analysis
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:csharp"
