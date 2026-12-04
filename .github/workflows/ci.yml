@@ -5,46 +5,74 @@ on:
     branches: [ main ]
   pull_request:
     branches: [ main ]
+  workflow_dispatch:            # tillader manuel kørsel fra Actions-fanen
 
 permissions:
-  contents: read            # least privilege: jobbet må kun læse koden
+  contents: read                # least privilege: jobs må som standard kun læse koden
+
+env:
+  DOTNET_VERSION: '8.0.x'       # projektet targeter net8.0
 
 jobs:
-  build-test:
+  build:
+    name: Byg løsningen
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Setup .NET
+      - name: Opsæt .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
-      - name: Restore
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Byg
+        run: dotnet build --configuration Release
+
+  unit-tests:
+    name: Kør unit tests (xUnit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Opsæt .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Kør tests
+        run: dotnet test WebGoat.NET.Tests/WebGoat.NET.Tests.csproj --configuration Release
+
+  nuget-scan:
+    name: NuGet-sårbarhedsscanning (SCA)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Opsæt .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Gendan pakker
         run: dotnet restore
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
-      - name: Test
-        run: dotnet test --no-build --configuration Release
-      - name: Tjek sårbare pakker (SCA)
+      - name: Tjek sårbare pakker (direkte + transitive)
         run: dotnet list package --vulnerable --include-transitive
 
   codeql:
+    name: CodeQL (C#)
     runs-on: ubuntu-latest
     permissions:
-      security-events: write   # kun CodeQL må skrive fund
+      security-events: write    # kun CodeQL må skrive fund
+      actions: read             # kræves for at læse workflow-kørslen (private repos)
       contents: read
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Opsæt .NET
+        uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
-      - name: Initialize CodeQL
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+      - name: Initialisér CodeQL
         uses: github/codeql-action/init@v3
         with:
           languages: csharp
           build-mode: manual
-      - name: Build
+      - name: Byg til CodeQL-analyse
         run: dotnet build --configuration Release
-      - name: CodeQL Analysis
+      - name: Analysér og upload resultater
         uses: github/codeql-action/analyze@v3
         with:
           category: "/language:csharp"
